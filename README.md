@@ -1,140 +1,114 @@
-# SalesDesk
+# TeamDesk
 
-A Java Swing desktop app for managing accounts, contacts, opportunities, and campaigns, with employee chat powered by JDBC and MySQL.
+TeamDesk is a Java Swing desktop app for a small team. It has two parts: a task board to create and assign tasks, and a chat to talk in rooms or in private.
 
-SalesDesk is a classroom project for a small sales team. It demonstrates Java object-oriented programming, collections, exception handling, JDBC, Swing, and multithreading in a single Maven project.
+Built with Java, Swing, JDBC, and MySQL as a classroom project.
 
 ## Features
 
-| Module | What employees can do |
+### Task board
+
+- Four columns: To Do, In Progress, Review, Done
+- Create a task, assign it to a teammate, and move it between columns
+- Filter tasks by assignee, department, priority, or title, or show only your tasks
+- A task page that shows all the task's information: details, attachments, and the chat messages where it was shared
+
+Each task has a title, description, status, priority (Low, Medium, High), due date, assignee, and department.
+
+### Chat
+
+- Department rooms: every user is added to the room of their department
+- Public rooms: anyone can create one, and other users can browse and join
+- Private chats between two users
+- Messages can be text, an image, a file, or a link to a task
+- Unread message count for each room
+
+Images and files are saved in the database (max 10 MB). The chat checks for new messages every 2 seconds.
+
+## Database
+
+| Table | Columns |
 |---|---|
-| Accounts | Add, view, edit, and delete company records. |
-| Contacts | Manage people and link each contact to a company. |
-| Opportunities | Track a deal's name, amount, company, and stage. Stages are New, In Progress, Won, and Lost. |
-| Campaigns | Manage campaigns with start dates, end dates, and statuses. Optionally link deals to a campaign. |
-| Chat | Send messages in a shared team room or in the room for a specific opportunity. |
+| department | id, name |
+| app_user | id, username, full_name, password_hash, department_id |
+| task | id, title, description, status, priority, due_date, assignee_id, department_id, created_by, created_at |
+| attachment | id, file_name, content_type, size_bytes, data, uploaded_by, task_id |
+| room | id, name, type, department_id |
+| room_member | room_id, user_id, last_read_message_id |
+| message | id, room_id, sender_id, type, body, attachment_id, task_id, sent_at |
 
-For the classroom demo, each app window uses an employee selector. Two app instances connected to the same database can demonstrate a conversation.
-
-## Application architecture
-
-```mermaid
-flowchart LR
-    UI["Swing panels"] --> BG["Background tasks"]
-    BG --> S["Opportunity and chat services"]
-    BG --> D["JDBC DAOs"]
-    S --> D
-    D --> DB[("MySQL")]
-```
-
-- **Swing panels** display tables, forms, and chat messages. Accounts, contacts, and campaigns call their DAOs from background tasks.
-- **Services** coordinate operations such as saving an opportunity and creating its chat room in one JDBC transaction.
-- **DAOs** execute SQL with JDBC and map query results to Java objects.
-- **MySQL** stores business records, employees, rooms, and messages.
-
-## Data model
+Department rooms, public rooms, and private chats are all stored in the `room` table, with `type` set to `DEPARTMENT`, `PUBLIC`, or `PRIVATE`.
 
 ```mermaid
 erDiagram
-    ACCOUNT ||--o{ CONTACT : has
-    ACCOUNT ||--o{ OPPORTUNITY : has
-    CAMPAIGN o|--o{ OPPORTUNITY : groups
-    OPPORTUNITY o|--|| CHAT_ROOM : links_to
-    CHAT_ROOM ||--o{ MESSAGE : contains
-    EMPLOYEE ||--o{ MESSAGE : sends
+    DEPARTMENT ||--o{ APP_USER : has
+    DEPARTMENT ||--o{ TASK : has
+    APP_USER ||--o{ TASK : assigned
+    TASK ||--o{ ATTACHMENT : has
+    ROOM ||--o{ ROOM_MEMBER : has
+    APP_USER ||--o{ ROOM_MEMBER : joins
+    ROOM ||--o{ MESSAGE : contains
+    APP_USER ||--o{ MESSAGE : sends
 ```
 
-Each contact and opportunity belongs to one account. An opportunity may belong to one campaign and gets its own chat room. The shared team room has no linked opportunity. Each message stores its room, sender, text, and timestamp.
-
-## Chat sequence
-
-```mermaid
-sequenceDiagram
-    participant A as Employee A's app
-    participant DB as MySQL
-    participant B as Employee B's app
-    A->>DB: Save message on a background thread
-    B->>DB: Poll for messages in the open room
-    DB-->>B: Return messages
-    Note over B: Refresh the chat on the Swing event dispatch thread
-```
-
-Use a `SwingWorker` to send messages and a `ScheduledExecutorService` to refresh the open room every two seconds. For a small demo, reload the room's messages in ID order on each refresh. Update Swing components with `SwingUtilities.invokeLater()` and stop polling when the chat panel closes.
-
-## File and folder structure
+## Architecture
 
 ```text
-salesdesk-java/
-├── pom.xml                          # Maven and MySQL Connector/J dependency
-├── README.md
-├── database/
-│   ├── schema.sql                   # Tables and relationships
-│   └── seed.sql                     # Demo employees and team room
-└── src/
-    └── main/
-        ├── java/
-        │   └── com/
-        │       └── salesdesk/
-        │           ├── Main.java
-        │           ├── db/
-        │           │   └── DatabaseConnection.java
-        │           ├── model/
-        │           │   ├── Account.java
-        │           │   ├── Contact.java
-        │           │   ├── Opportunity.java
-        │           │   ├── OpportunityStage.java
-        │           │   ├── Campaign.java
-        │           │   ├── Employee.java
-        │           │   ├── ChatRoom.java
-        │           │   └── Message.java
-        │           ├── dao/
-        │           │   ├── CrudDao.java
-        │           │   ├── AccountDao.java
-        │           │   ├── ContactDao.java
-        │           │   ├── OpportunityDao.java
-        │           │   ├── CampaignDao.java
-        │           │   ├── EmployeeDao.java
-        │           │   ├── ChatRoomDao.java
-        │           │   └── MessageDao.java
-        │           ├── service/
-        │           │   ├── OpportunityService.java
-        │           │   └── ChatService.java
-        │           ├── exception/
-        │           │   └── ValidationException.java
-        │           └── ui/
-        │               ├── MainFrame.java
-        │               ├── AccountPanel.java
-        │               ├── ContactPanel.java
-        │               ├── OpportunityPanel.java
-        │               ├── CampaignPanel.java
-        │               ├── ChatPanel.java
-        │               └── ChatRefreshTask.java
-        └── resources/
-            └── db.properties.example
+Swing UI  ->  Services  ->  DAOs (JDBC)  ->  MySQL
 ```
 
-## Java concepts demonstrated
+- UI: the board, task forms, and chat screens. Database calls run in a `SwingWorker`.
+- Services: validation and app logic (`AuthService`, `TaskService`, `ChatService`).
+- DAOs: SQL queries with `PreparedStatement`.
 
-| Concept | Example |
+## Project structure
+
+```text
+teamdesk/
+├── pom.xml
+├── database/
+│   ├── schema.sql
+│   └── seed.sql
+└── src/main/
+    ├── resources/
+    │   └── db.properties.example
+    └── java/com/teamdesk/
+        ├── Main.java
+        ├── db/          DatabaseConnection
+        ├── model/       User, Department, Task, Attachment, Room, Message, enums
+        ├── dao/         UserDao, DepartmentDao, TaskDao, AttachmentDao, RoomDao, MessageDao
+        ├── service/     AuthService, TaskService, ChatService
+        ├── exception/   ValidationException
+        └── ui/
+            ├── LoginFrame, MainFrame
+            ├── board/   BoardPanel, FilterBar, ColumnPanel, TaskCard, TaskFormDialog, TaskDetailsDialog
+            └── chat/    ChatPanel, RoomSidebar, MessageListPanel, MessageInputBar, BrowseRoomsDialog
+```
+
+## Java concepts used
+
+| Concept | Where |
 |---|---|
-| OOP | Encapsulate fields in model classes and implement the generic `CrudDao<T>` interface in account and contact DAOs. |
-| Collections | Display a `List<Contact>` in the contact table and a `List<Message>` in the chat panel. |
-| Exceptions | Throw `ValidationException` for invalid input and display a readable error when a JDBC operation fails. |
-| JDBC | Use `PreparedStatement`, try-with-resources, and a transaction for opportunity and room creation. |
-| Swing | Use a `JTabbedPane` for navigation, `JTable` for records, and forms for add and edit operations. |
-| Multithreading | Run database calls off the Swing event dispatch thread so the interface stays responsive. |
+| OOP | Model classes, enums for status, priority, room type, and message type |
+| Collections | Lists of tasks and messages, a map of tasks by status for the columns |
+| Exceptions | `ValidationException` for invalid input, error messages for database errors |
+| JDBC | Prepared statements, transactions, storing files as BLOBs |
+| Swing | Tabs, dialogs, file chooser, image previews |
+| Multithreading | `SwingWorker` for database calls, `ScheduledExecutorService` to refresh the chat |
 
-## Build order
+## Roadmap
 
-1. Create the Maven project, MySQL schema, and JDBC connection.
-2. Build the Accounts tab end to end. Reuse the pattern for Contacts and Campaigns.
-3. Add Opportunities and create a chat room with each new deal.
-4. Add the team room, message sending, and background refresh.
+1. Project setup: Maven, database schema, login, main window
+2. Board: columns, task cards, create and edit tasks
+3. Filters, task page, and task attachments
+4. Chat: department rooms and text messages
+5. Public rooms, private chats, unread counts
+6. Images, files, and sharing tasks in chat
 
-## Classroom demo
+## Demo
 
-1. Open two app instances and select a different employee in each.
-2. Create the **Atlas Services** account and add a contact.
-3. Create a campaign, link the **Website Redesign** opportunity to it, and set the deal stage to **In Progress**.
-4. Open the opportunity's chat room in both windows. Send a message and watch it appear in the second window.
-5. Try to save an opportunity with an empty name to show validation and error handling.
+1. Open two app windows and log in as two different users.
+2. Create a task and assign it to the other user.
+3. Share the task in the department room. The other user opens it from the chat.
+4. Move the task to In Progress and send an image in a private chat.
+5. Try to save a task with no title to show validation.
