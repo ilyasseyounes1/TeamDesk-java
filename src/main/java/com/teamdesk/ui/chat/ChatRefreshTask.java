@@ -8,8 +8,7 @@ import javax.swing.SwingUtilities;
 import java.util.List;
 
 /**
- * Runs every 2 seconds on a background thread. Loads new messages for the
- * open room and the unread counts, then updates the screen on the Swing thread.
+ * Refreshes the open room and unread counts, then updates the screen on Swing.
  */
 public class ChatRefreshTask implements Runnable {
 
@@ -30,7 +29,7 @@ public class ChatRefreshTask implements Runnable {
             List<Message> newMessages = roomId == 0
                     ? List.of()
                     : service.findMessages(roomId, chat.getLastMessageId());
-            if (!newMessages.isEmpty()) {
+            if (!newMessages.isEmpty() && chat.shouldMarkMessagesRead()) {
                 service.markRead(roomId, userId, newMessages.get(newMessages.size() - 1).getId());
             }
             List<Room> rooms = service.findMyRooms(userId);

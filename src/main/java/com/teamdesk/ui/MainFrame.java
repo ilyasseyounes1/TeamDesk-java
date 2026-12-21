@@ -25,6 +25,7 @@ public class MainFrame extends JFrame {
     private final JTabbedPane tabs = new JTabbedPane();
     private final BoardPanel boardPanel;
     private final ChatPanel chatPanel;
+    private volatile boolean chatTabSelected;
 
     public MainFrame(User me, List<User> users, List<Department> departments) {
         super("TeamDesk");
@@ -38,8 +39,11 @@ public class MainFrame extends JFrame {
         tabs.addTab("Board", boardPanel);
         tabs.addTab("Chat", chatPanel);
         tabs.addChangeListener(e -> {
+            chatTabSelected = tabs.getSelectedComponent() == chatPanel;
             if (tabs.getSelectedComponent() == boardPanel) {
                 boardPanel.reload();
+            } else if (tabs.getSelectedComponent() == chatPanel) {
+                chatPanel.onChatTabSelected();
             }
         });
 
@@ -74,6 +78,10 @@ public class MainFrame extends JFrame {
 
     public List<Department> getDepartments() {
         return departments;
+    }
+
+    public boolean isChatTabSelected() {
+        return chatTabSelected;
     }
 
     /** Opens the task page. Used by the board and by task cards in the chat. */

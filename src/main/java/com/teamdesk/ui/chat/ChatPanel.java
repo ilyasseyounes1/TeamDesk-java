@@ -7,6 +7,7 @@ import com.teamdesk.model.Task;
 import com.teamdesk.model.User;
 import com.teamdesk.service.ChatService;
 import com.teamdesk.service.TaskService;
+import com.teamdesk.socket.ChatSocketHub;
 import com.teamdesk.ui.Async;
 import com.teamdesk.ui.MainFrame;
 import com.teamdesk.ui.Ui;
@@ -17,6 +18,7 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.io.File;
@@ -24,6 +26,7 @@ import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntConsumer;
 
 /** The Chat tab: rooms on the left, messages in the middle, input at the bottom. */
 public class ChatPanel extends JPanel {
@@ -39,6 +42,7 @@ public class ChatPanel extends JPanel {
     private final JButton leaveButton = new JButton("Leave room");
     private final ScheduledExecutorService timer;
     private final ChatRefreshTask refreshTask;
+    private final IntConsumer socketListener;
 
     private List<Room> rooms = List.of();
     // Read by the refresh thread, so they are volatile.
@@ -49,6 +53,10 @@ public class ChatPanel extends JPanel {
         super(new BorderLayout());
         this.main = main;
         this.me = main.getMe();
+
+        socketListener = roomId -> SwingUtilities.invokeLater(() -> onSocketUpdate(roomId));
+        ChatSocketHub.INSTANCE.start();
+        ChatSocketHub.INSTANCE.addListener(socketListener);
 
         sidebar = new RoomSidebar(this);
         messageList = new MessageListPanel(main, service);
@@ -87,7 +95,8 @@ public class ChatPanel extends JPanel {
             return t;
         });
 
-        // Open the department room first, then refresh every 2 seconds.
+        // Open the department room first, with socket updates in real time.
+        // The short timer remains as a fallback if a socket connection is unavailable.
         Async.run(this, () -> service.findMyRooms(me.getId()), list -> {
             rooms = list;
             sidebar.setRooms(list, 0);
@@ -105,16 +114,36 @@ public class ChatPanel extends JPanel {
         return lastMessageId;
     }
 
+    boolean shouldMarkMessagesRead() {
+        return main.isChatTabSelected();
+    }
+
+    public void onChatTabSelected() {
+        Room room = currentRoom;
+        int messageId = lastMessageId;
+        if (room != null && messageId > 0) {
+            Async.run(this, () -> {
+                service.markRead(room.getId(), me.getId(), messageId);
+                return null;
+            }, ignored -> refreshNow());
+            return;
+        }
+        refreshNow();
+    }
+
     /** Stops the refresh timer. Called on logout and when the window closes. */
     public void stop() {
+        ChatSocketHub.INSTANCE.removeListener(socketListener);
+        ChatSocketHub.INSTANCE.stop();
         timer.shutdownNow();
     }
 
     /** Opens a room and loads all its messages. highlightId may be null. */
     public void openRoom(int roomId, Integer highlightId) {
+        boolean markRead = main.isChatTabSelected();
         Async.run(this, () -> {
             List<Message> messages = service.findMessages(roomId, 0);
-            if (!messages.isEmpty()) {
+            if (markRead && !messages.isEmpty()) {
                 service.markRead(roomId, me.getId(), messages.get(messages.size() - 1).getId());
             }
             return new RoomData(service.findMyRooms(me.getId()), messages, service.countMembers(roomId));
@@ -161,6 +190,7 @@ public class ChatPanel extends JPanel {
             return null;
         }, ignored -> {
             onSent.run();
+            ChatSocketHub.INSTANCE.publish(room.getId());
             refreshNow();
         });
     }
@@ -170,7 +200,10 @@ public class ChatPanel extends JPanel {
         Async.run(this, () -> {
             service.sendFile(room.getId(), me.getId(), file, asImage);
             return null;
-        }, ignored -> refreshNow());
+        }, ignored -> {
+            ChatSocketHub.INSTANCE.publish(room.getId());
+            refreshNow();
+        });
     }
 
     void shareTask() {
@@ -190,7 +223,10 @@ public class ChatPanel extends JPanel {
             Async.run(this, () -> {
                 service.sendTask(room.getId(), me.getId(), task.getId());
                 return null;
-            }, ignored -> refreshNow());
+            }, ignored -> {
+                ChatSocketHub.INSTANCE.publish(room.getId());
+                refreshNow();
+            });
         });
     }
 
@@ -216,7 +252,10 @@ public class ChatPanel extends JPanel {
         if (answer != JOptionPane.OK_OPTION || other == null) {
             return;
         }
-        Async.run(this, () -> service.openPrivateChat(me, other), id -> openRoom(id, null));
+        Async.run(this, () -> service.openPrivateChat(me, other), id -> {
+            ChatSocketHub.INSTANCE.publishRoomListChanged();
+            openRoom(id, null);
+        });
     }
 
     private void leaveRoom() {
@@ -245,6 +284,15 @@ public class ChatPanel extends JPanel {
     private void refreshNow() {
         if (!timer.isShutdown()) {
             timer.execute(refreshTask);
+        }
+    }
+
+    private void onSocketUpdate(int roomId) {
+        Room room = currentRoom;
+        if (room != null && room.getId() == roomId) {
+            refreshNow();
+        } else {
+            refreshNow();
         }
     }
 

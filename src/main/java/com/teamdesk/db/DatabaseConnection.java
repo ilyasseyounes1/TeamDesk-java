@@ -31,6 +31,13 @@ public final class DatabaseConnection {
                 settings.getProperty("db.password", ""));
     }
 
+    public static synchronized String getSetting(String key, String defaultValue) {
+        if (settings == null) {
+            settings = loadSettings();
+        }
+        return settings.getProperty(key, defaultValue);
+    }
+
     private static Properties loadSettings() {
         Properties p = new Properties();
         p.setProperty("db.url", "jdbc:mysql://localhost:3306/teamdesk");

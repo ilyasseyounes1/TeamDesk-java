@@ -2,3 +2,5 @@
 db.url=jdbc:mysql://localhost:3306/teamdesk
 db.user=root
 db.password=
+chat.host=127.0.0.1
+chat.port=5000

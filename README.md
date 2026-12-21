@@ -25,7 +25,15 @@ Each task has a title, description, status, priority (Low, Medium, High), due da
 - Messages can be text, an image, a file, or a link to a task
 - Unread message count for each room
 
-Images and files are saved in the database (max 10 MB). The chat checks for new messages every 2 seconds.
+Images and files are saved in the database (max 10 MB). The chat uses a TCP socket for live updates; a 2-second refresh remains as a fallback.
+
+### Private chat across users
+
+The same private conversation is visible to both participants:
+
+![Private chat for the first user](docs/screenshots/chat-private-user1.png)
+
+![Private chat for the second user](docs/screenshots/chat-private-user2.png)
 
 ![Chat](docs/screenshots/chat.png)
 
@@ -35,7 +43,7 @@ You need:
 
 - Java 17 or newer
 - Maven
-- MySQL 8 (MariaDB also works)
+- MySQL 8 
 
 ### 1. Create the database
 
@@ -57,7 +65,13 @@ Copy `src/main/resources/db.properties.example` to `db.properties` in the projec
 db.url=jdbc:mysql://localhost:3306/teamdesk
 db.user=root
 db.password=your_password
+chat.host=127.0.0.1
+chat.port=5000
 ```
+
+`chat.host` is the address of the first app's TCP server. Use `127.0.0.1` for
+app windows on the same computer, or the server computer's IP address for
+another computer on the network.
 
 ### 3. Build and start the app
 

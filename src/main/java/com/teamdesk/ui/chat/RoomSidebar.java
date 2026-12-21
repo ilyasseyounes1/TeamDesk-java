@@ -100,7 +100,7 @@ public class RoomSidebar extends JPanel {
         }
         row.add(name, BorderLayout.CENTER);
 
-        if (room.getUnreadCount() > 0 && !selected) {
+        if (room.getUnreadCount() > 0) {
             JLabel badge = new JLabel(" " + room.getUnreadCount() + " ");
             badge.setOpaque(true);
             badge.setBackground(new Color(217, 83, 79));
