@@ -2,7 +2,7 @@
 
 TeamDesk is a Java Swing desktop app for a small team. It has two parts: a task board to create and assign tasks, and a chat to talk in rooms or in private.
 
-Built with Java, Swing, JDBC, and MySQL as a classroom project.
+Built with Java, Swing, JDBC, and MySQL and chat socket as a classroom project.
 
 ![Board](docs/screenshots/board.png)
 
